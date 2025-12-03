@@ -17,6 +17,7 @@ public class User {
 
     private String password;
     private String name;
+    private String phone;
     private String salt;
 
     //该字段用于在前端隐藏用户名
@@ -41,6 +42,12 @@ public class User {
     }
     public void setName(String name) {
         this.name = name;
+    }
+    public String getPhone() {
+        return phone;
+    }
+    public void setPhone(String phone) {
+        this.phone = phone;
     }
     public String getSalt() {
         return salt;
