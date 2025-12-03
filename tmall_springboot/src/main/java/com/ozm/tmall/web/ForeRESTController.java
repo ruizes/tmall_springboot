@@ -4,6 +4,8 @@ import com.ozm.tmall.comparator.*;
 import com.ozm.tmall.entity.pojo.*;
 import com.ozm.tmall.entity.service.*;
 import com.ozm.tmall.util.Result;
+import com.ozm.tmall.util.Page4Navigator;
+import com.ozm.tmall.util.RedisUtil;
 import org.apache.commons.lang.math.RandomUtils;
 import org.apache.shiro.SecurityUtils;
 import org.apache.shiro.authc.AuthenticationException;
@@ -17,6 +19,7 @@ import org.springframework.web.util.HtmlUtils;
 
 import javax.servlet.http.HttpSession;
 import java.text.SimpleDateFormat;
+import java.util.concurrent.TimeUnit;
 import java.util.*;
 
 //前端内容控制器
@@ -38,6 +41,8 @@ public class ForeRESTController {
     OrderItemService orderItemService;
     @Autowired
     OrderService orderService;
+    @Autowired
+    RedisUtil redisUtil;
 
 
     //首页映射
@@ -48,6 +53,31 @@ public class ForeRESTController {
         productService.fillByRow(cs);
         categoryService.removeCategoryFromProduct(cs);
         return cs;
+    }
+
+    //首页推荐商品映射
+    @GetMapping("/forerecommend")
+    public Object recommend(@RequestParam(defaultValue = "0") int start, @RequestParam(defaultValue = "10") int size) throws Exception {
+        //这里可以根据用户最近浏览、喜欢等多因素综合推荐商品
+        //现在只是模拟推荐，返回销量最高的商品
+        List<Product> products = productService.list();
+        //按销量排序
+        Collections.sort(products, new ProductSaleCountComparator());
+        //分页
+        int total = products.size();
+        start = Math.max(0, start);
+        size = Math.max(1, size);
+        int end = Math.min(start + size, total);
+        List<Product> pageProducts = products.subList(start, end);
+        //设置商品的预览图、销量和评价数量
+        productImageService.setFirstProdutImages(pageProducts);
+        productService.setSaleAndReviewNumber(pageProducts);
+        //创建分页对象
+        // 首先需要将List<Product>转换为Page对象
+        // 这里我们可以创建一个简单的Page实现类或使用Spring Data的PageImpl
+        org.springframework.data.domain.Page<Product> jpaPage = new org.springframework.data.domain.PageImpl<>(pageProducts, new org.springframework.data.domain.PageRequest(start / size, size), total);
+        Page4Navigator<Product> page = new Page4Navigator<>(jpaPage, 5);
+        return Result.success(page);
     }
 
     //注册映射
@@ -103,7 +133,6 @@ public class ForeRESTController {
             return Result.fail(message);
         }
 
-
 //-----------------------旧方法使用通过用户名和密码获取到User对象,.获取成功后创建Session------------------------
 //        User user =userService.get(name,userParam.getPassword());
 //        if(null==user){
@@ -115,6 +144,81 @@ public class ForeRESTController {
 //            return Result.success();
 //        }
 
+    }
+
+    //发送短信验证码
+    @PostMapping("/foresendverificationcode")
+    public Object sendVerificationCode(@RequestBody User userParam) {
+        String phone = userParam.getPhone();
+        if (phone == null || phone.isEmpty()) {
+            return Result.fail("手机号不能为空");
+        }
+
+        //检查是否在1分钟内发送过验证码
+        String limitKey = RedisUtil.getVerificationCodeLimitKey(phone);
+        if (redisUtil.hasKey(limitKey)) {
+            return Result.fail("请在1分钟后再获取验证码");
+        }
+
+        //生成6位验证码
+        String verificationCode = RedisUtil.generateVerificationCode();
+
+        //将验证码存入Redis，5分钟后过期
+        String codeKey = RedisUtil.getVerificationCodeKey(phone);
+        redisUtil.set(codeKey, verificationCode, 5, TimeUnit.MINUTES);
+
+        //设置发送限制，1分钟后过期
+        redisUtil.set(limitKey, "", 1, TimeUnit.MINUTES);
+
+        //这里应该调用短信服务API发送验证码，现在只是模拟
+        System.out.println("向手机号 " + phone + " 发送验证码: " + verificationCode);
+
+        return Result.success();
+    }
+
+    //短信验证码登录
+    @PostMapping("/foreverificationcodelogin")
+    public Object verificationCodeLogin(@RequestBody User userParam, HttpSession session) {
+        String phone = userParam.getPhone();
+        String verificationCode = userParam.getPassword(); //这里用password字段暂时存储验证码
+
+        if (phone == null || phone.isEmpty() || verificationCode == null || verificationCode.isEmpty()) {
+            return Result.fail("手机号和验证码不能为空");
+        }
+
+        //检查Redis中是否存在该手机号的验证码
+        String codeKey = RedisUtil.getVerificationCodeKey(phone);
+        if (!redisUtil.hasKey(codeKey)) {
+            return Result.fail("验证码已过期，请重新获取");
+        }
+
+        //获取Redis中的验证码并比较
+        String redisCode = (String) redisUtil.get(codeKey);
+        if (!verificationCode.equals(redisCode)) {
+            return Result.fail("验证码错误");
+        }
+
+        //验证码正确，根据手机号获取用户
+        User user = userService.getByPhone(phone);
+        if (user == null) {
+            return Result.fail("该手机号未注册");
+        }
+
+        //使用Shiro进行登录
+        Subject subject = SecurityUtils.getSubject();
+        //这里用手机号作为用户名，密码用用户的真实密码，因为Shiro需要密码来验证
+        UsernamePasswordToken token = new UsernamePasswordToken(phone, user.getPassword());
+        try {
+            subject.login(token);
+            //登录成功，将用户保存在Session上
+            session.setAttribute("user", user);
+            //删除Redis中的验证码
+            redisUtil.delete(codeKey);
+            return Result.success();
+        } catch (AuthenticationException e) {
+            String message = "登录失败，请重试";
+            return Result.fail(message);
+        }
     }
 
     //产品页映射
@@ -374,7 +478,7 @@ public class ForeRESTController {
         order.setUser(user); //设置user对象，用于设置uid
         order.setStatus(OrderService.waitPay);
         //将每个orderItem的order设置为当前order
-        List<OrderItem> orderItemList = (List<OrderItem>)session.getAttribute("ois");
+        List<OrderItem> orderItemList = (List<OrderItem>) (Object) session.getAttribute("ois");
         float total =orderService.add(order,orderItemList);
 
         Map<String,Object> map = new HashMap<>();

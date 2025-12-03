@@ -80,6 +80,11 @@ public class ProductService {
         return productDAO.findOne(id);
     }
 
+    //返回所有商品
+    public List<Product> list() {
+        return productDAO.findAll();
+    }
+
     /* ------------------       后端          ------------------      */
 
     /* ------------------       前端          ------------------      */

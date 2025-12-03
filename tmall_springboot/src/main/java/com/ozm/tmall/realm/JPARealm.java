@@ -29,15 +29,18 @@ public class JPARealm extends AuthorizingRealm {
     //验证授权
     @Override
     protected AuthenticationInfo doGetAuthenticationInfo(AuthenticationToken token) throws AuthenticationException {
-        //通过shiro的配置从前端传入用户名获取对应用户，同时保存传入的密码
+        //通过shiro的配置从前端传入用户名/手机号获取对应用户，同时保存传入的密码
         //如果对应用户存在的情况下，即从数据库中取出对应的密码和盐
         //前端传入的密码配合盐进行两次md5加密
         //加密后和从数据库中获取的密码进行对比，如果相同，则返回一个授权对象
         UsernamePasswordToken t = (UsernamePasswordToken)token; //这里要配置好shiro才能获取到对应的token
-        String foreUserName = t.getUsername(); //因为这个Realm是由shiro去调用操作的
+        String foreUserNameOrPhone = t.getUsername(); //因为这个Realm是由shiro去调用操作的
         String forePassword = new String(t.getPassword());
-        //通过用户名获取对应用户对象
-        User user = userService.getByName(foreUserName);
+        //通过用户名或手机号获取对应用户对象
+        User user = userService.getByName(foreUserNameOrPhone);
+        if (user == null) {
+            user = userService.getByPhone(foreUserNameOrPhone);
+        }
         //获取数据库中的密码
         String passwordInDB = user.getPassword();
         //获取盐
@@ -49,7 +52,7 @@ public class JPARealm extends AuthorizingRealm {
             throw new AuthenticationException();
         }
         //对比成功后返回授权对象，并将用户名和密码存入
-        SimpleAuthenticationInfo authenticationInfo = new SimpleAuthenticationInfo(foreUserName,forePassword,getName());
+        SimpleAuthenticationInfo authenticationInfo = new SimpleAuthenticationInfo(foreUserNameOrPhone,forePassword,getName());
         return authenticationInfo;
     }
 }
