@@ -5,6 +5,7 @@ import com.ozm.tmall.entity.service.UserService;
 import org.apache.shiro.authc.*;
 import org.apache.shiro.authz.AuthorizationInfo;
 import org.apache.shiro.authz.SimpleAuthorizationInfo;
+import org.apache.shiro.crypto.ByteSource;
 import org.apache.shiro.crypto.hash.SimpleHash;
 import org.apache.shiro.realm.AuthorizingRealm;
 import org.apache.shiro.subject.PrincipalCollection;
@@ -35,9 +36,21 @@ public class JPARealm extends AuthorizingRealm {
         //加密后和从数据库中获取的密码进行对比，如果相同，则返回一个授权对象
         UsernamePasswordToken t = (UsernamePasswordToken)token; //这里要配置好shiro才能获取到对应的token
         String foreUserName = t.getUsername(); //因为这个Realm是由shiro去调用操作的
-        String forePassword = new String(t.getPassword());
+        String forePassword = t.getPassword() != null ? new String(t.getPassword()) : null;
         //通过用户名获取对应用户对象
         User user = userService.getByName(foreUserName);
+        //如果用户不存在，抛出异常
+        if(null==user){
+            throw new UnknownAccountException("用户名或密码错误");
+        }
+        //如果密码为空，说明是短信验证码登录，直接返回用户信息
+        if(forePassword == null || forePassword.length() == 0){
+            //创建SimpleAuthenticationInfo对象
+            SimpleAuthenticationInfo authenticationInfo = new SimpleAuthenticationInfo(user, forePassword, getName());
+            //返回SimpleAuthenticationInfo对象
+            return authenticationInfo;
+        }
+        //如果密码不为空，说明是密码登录，需要验证密码
         //获取数据库中的密码
         String passwordInDB = user.getPassword();
         //获取盐
@@ -45,11 +58,11 @@ public class JPARealm extends AuthorizingRealm {
         //使用盐对前端的密码进行二次加密
         String passwordEncoded = new SimpleHash("md5",forePassword,salt,2).toString();
         //二次加密的值与密码进行对比
-        if(null==user||!passwordEncoded.equals(passwordInDB)){
-            throw new AuthenticationException();
+        if(!passwordEncoded.equals(passwordInDB)){
+            throw new IncorrectCredentialsException("用户名或密码错误");
         }
         //对比成功后返回授权对象，并将用户名和密码存入
-        SimpleAuthenticationInfo authenticationInfo = new SimpleAuthenticationInfo(foreUserName,forePassword,getName());
+        SimpleAuthenticationInfo authenticationInfo = new SimpleAuthenticationInfo(user, passwordInDB, ByteSource.Util.bytes(salt), getName());
         return authenticationInfo;
     }
 }

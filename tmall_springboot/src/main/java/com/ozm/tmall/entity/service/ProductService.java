@@ -166,6 +166,14 @@ public class ProductService {
         /* ------------------       普通模糊搜索          ------------------      */
     }
 
+    //获取推荐的产品
+    public List<Product> getRecommendProducts() {
+        List<Product> products = productDAO.findTop10ByOrderBySaleCountDesc();
+        productImageService.setFirstProdutImages(products);
+        setSaleAndReviewNumber(products);
+        return products;
+    }
+
     /* ------------------       前端          ------------------      */
 
 

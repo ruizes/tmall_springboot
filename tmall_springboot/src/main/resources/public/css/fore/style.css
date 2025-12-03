@@ -198,6 +198,55 @@ div.productsAsideCategorys a {
 
 div.productsAsideCategorys a:hover {
 	color: #C40000;
+}
+
+/* 推荐产品样式 */
+.recommendProductsDiv {
+    width: 1024px;
+    margin: 50px auto;
+}
+
+.recommendProductsDiv h2 {
+    font-size: 20px;
+    font-weight: bold;
+    color: #333;
+    margin-bottom: 20px;
+}
+
+.recommendProductsList {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+}
+
+.recommendProductItem {
+    width: 240px;
+    margin-bottom: 30px;
+}
+
+.recommendProductItem a {
+    display: block;
+    text-decoration: none;
+}
+
+.recommendProductItem img {
+    width: 100%;
+    height: 240px;
+    object-fit: cover;
+    margin-bottom: 10px;
+}
+
+.recommendProductItem p {
+    font-size: 14px;
+    color: #333;
+    margin-bottom: 5px;
+}
+
+.recommendProductItem .price {
+    font-size: 16px;
+    font-weight: bold;
+    color: #C40000;
+}
 	text-decoration: none;
 }
 

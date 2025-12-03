@@ -3,6 +3,7 @@ package com.ozm.tmall.web;
 import com.ozm.tmall.comparator.*;
 import com.ozm.tmall.entity.pojo.*;
 import com.ozm.tmall.entity.service.*;
+import com.ozm.tmall.entity.service.SmsService;
 import com.ozm.tmall.util.Result;
 import org.apache.commons.lang.math.RandomUtils;
 import org.apache.shiro.SecurityUtils;
@@ -29,6 +30,8 @@ public class ForeRESTController {
     @Autowired
     UserService userService;
     @Autowired
+    SmsService smsService;
+    @Autowired
     ProductImageService productImageService;
     @Autowired
     PropertyValueService propertyValueService;
@@ -48,6 +51,13 @@ public class ForeRESTController {
         productService.fillByRow(cs);
         categoryService.removeCategoryFromProduct(cs);
         return cs;
+    }
+
+    //获取推荐产品
+    @GetMapping("/forerecommend")
+    public Object recommend() throws Exception {
+        List<Product> products = productService.getRecommendProducts();
+        return Result.success(products);
     }
 
     //注册映射
@@ -115,6 +125,70 @@ public class ForeRESTController {
 //            return Result.success();
 //        }
 
+    }
+
+    //发送短信验证码
+    @PostMapping("/sendsms")
+    public Object sendSms(@RequestBody User userParam){
+        String phone = userParam.getPhone();
+        phone = HtmlUtils.htmlEscape(phone);
+        //检查手机号是否为空
+        if(phone == null || phone.length() == 0){
+            return Result.fail("手机号不能为空");
+        }
+        //检查手机号是否存在
+        User user = userService.getByPhone(phone);
+        if(user == null){
+            return Result.fail("该手机号未注册");
+        }
+        //检查是否可以发送验证码
+        if(!smsService.canSendVerificationCode(phone)){
+            return Result.fail("1分钟内只能发送一次验证码");
+        }
+        //生成验证码
+        String code = smsService.generateVerificationCode();
+        //发送验证码
+        smsService.sendSmsVerificationCode(phone, code);
+        //将验证码存储到Redis中
+        smsService.saveVerificationCodeToRedis(phone, code);
+        return Result.success();
+    }
+
+    //短信验证码登录
+    @PostMapping("/smslogin")
+    public Object smsLogin(@RequestBody User userParam, HttpSession session){
+        String phone = userParam.getPhone();
+        phone = HtmlUtils.htmlEscape(phone);
+        String code = userParam.getPassword(); //这里用password字段存储验证码
+        code = HtmlUtils.htmlEscape(code);
+        //检查手机号和验证码是否为空
+        if(phone == null || phone.length() == 0 || code == null || code.length() == 0){
+            return Result.fail("手机号和验证码不能为空");
+        }
+        //检查手机号是否存在
+        User user = userService.getByPhone(phone);
+        if(user == null){
+            return Result.fail("该手机号未注册");
+        }
+        //检查验证码是否正确
+        String redisCode = smsService.getVerificationCodeFromRedis(phone);
+        if(redisCode == null || !redisCode.equals(code)){
+            return Result.fail("验证码错误");
+        }
+        //删除Redis中的验证码
+        smsService.deleteVerificationCodeFromRedis(phone);
+        //创建Shiro认证信息
+        Subject subject = SecurityUtils.getSubject();
+        UsernamePasswordToken token = new UsernamePasswordToken(user.getName(), ""); //密码为空，因为是短信验证码登录
+        try {
+            subject.login(token); //在这传入token供Realm验证(实际上在这里已经调用了shiroConfiguration，其对应的Realm在监控当前login)
+            //校验没错，没有触发异常，即可将用户保存在Session上
+            session.setAttribute("user", user);
+            return Result.success();
+        }catch (AuthenticationException e) {
+            String message ="登录失败";
+            return Result.fail(message);
+        }
     }
 
     //产品页映射
