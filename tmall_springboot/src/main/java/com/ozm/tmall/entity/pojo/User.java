@@ -18,6 +18,7 @@ public class User {
     private String password;
     private String name;
     private String salt;
+    private String phone;
 
     //该字段用于在前端隐藏用户名
     @Transient
@@ -49,6 +50,12 @@ public class User {
 
     public void setSalt(String salt) {
         this.salt = salt;
+    }
+    public String getPhone() {
+        return phone;
+    }
+    public void setPhone(String phone) {
+        this.phone = phone;
     }
 
     public String getAnonymousName(){

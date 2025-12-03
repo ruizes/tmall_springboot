@@ -4,7 +4,9 @@
             var data4Vue = {
                 uri:'forelogin',
                 result: [],
-                user:{name:'', password:''}
+                user:{name:'', password:'', phone:''},
+                activeTab: 'password', // 默认显示密码登录
+                countdown: 0 // 验证码倒计时
             };
             //ViewModel
             var vue = new Vue({
@@ -37,6 +39,83 @@
                                 $("div.loginErrorMessageDiv").css("visibility","visible");
                             }
                         });
+                    },
+                    // 切换登录方式
+                    switchTab: function(tab) {
+                        this.activeTab = tab;
+                        if (tab === 'password') {
+                            this.uri = 'forelogin';
+                        } else {
+                            this.uri = 'foresmslogin';
+                        }
+                        // 清空错误信息
+                        $("div.loginErrorMessageDiv").css("visibility","hidden");
+                    },
+                    // 获取验证码
+                    getVerificationCode: function() {
+                        if (this.countdown > 0) {
+                            return;
+                        }
+                        
+                        if (0 == this.user.phone.length) {
+                            $("span.errorMessage").html("请输入手机号");
+                            $("div.loginErrorMessageDiv").css("visibility","visible");
+                            return;
+                        }
+                        
+                        // 简单验证手机号格式
+                        var phoneRegex = /^1[3-9]\d{9}$/;
+                        if (!phoneRegex.test(this.user.phone)) {
+                            $("span.errorMessage").html("请输入正确的手机号");
+                            $("div.loginErrorMessageDiv").css("visibility","visible");
+                            return;
+                        }
+                        
+                        // 发送获取验证码请求
+                        axios.post('/foregetVerificationCode', {phone: this.user.phone}).then(function(response) {
+                            var result = response.data;
+                            if(result.code==0){
+                                // 开始倒计时
+                                vue.countdown = 60;
+                                var timer = setInterval(function() {
+                                    vue.countdown--;
+                                    if (vue.countdown <= 0) {
+                                        clearInterval(timer);
+                                    }
+                                }, 1000);
+                                // 隐藏错误信息
+                                $("div.loginErrorMessageDiv").css("visibility","hidden");
+                            }
+                            else{
+                                $("span.errorMessage").html(result.message);
+                                $("div.loginErrorMessageDiv").css("visibility","visible");
+                            }
+                        });
+                    },
+                    // 短信登录
+                    smsLogin: function() {
+                        var url = 'foresmslogin';
+                        if (0 == this.user.phone.length) {
+                            $("span.errorMessage").html("请输入手机号");
+                            $("div.loginErrorMessageDiv").css("visibility","visible");
+                            return;
+                        }
+                        if (0 == this.user.password.length) {
+                            $("span.errorMessage").html("请输入验证码");
+                            $("div.loginErrorMessageDiv").css("visibility","visible");
+                            return;
+                        }
+
+                        axios.post(url, {phone: this.user.phone, password: this.user.password}).then(function(response) {
+                            var result = response.data;
+                            if(result.code==0){
+                                location.href="home";
+                            }
+                            else{
+                                $("span.errorMessage").html(result.message);
+                                $("div.loginErrorMessageDiv").css("visibility","visible");
+                            }
+                        });
                     }
                 }
             });
@@ -59,28 +138,57 @@
                 </div>
             </div>
 
-            <div class="login_acount_text">账户登录</div>
-            <div class="loginInput " >
-                    <span class="loginInputIcon ">
-                        <span class=" glyphicon glyphicon-user"></span>
-                    </span>
-                <!--@keyup.enter和@Click不能同时使用，所以无法在登录按钮检查回车事件，
-                但可以在输入框上检测，表明账号密码输入完毕时可以执行登录事件-->
-                <input v-model="user.name" placeholder="手机/会员名/邮箱" type="text" @keyup.enter="login">
+            <!-- 登录方式选项卡 -->
+            <div class="loginTabs">
+                <div class="tab" :class="{active: activeTab === 'password'}" @click="switchTab('password')">密码登录</div>
+                <div class="tab" :class="{active: activeTab === 'sms'}" @click="switchTab('sms')">短信登录</div>
             </div>
 
-            <div class="loginInput " >
-                    <span class="loginInputIcon ">
-                        <span class=" glyphicon glyphicon-lock"></span>
-                    </span>
-                <input v-model="user.password" type="password" placeholder="密码" @keyup.enter="login">
+            <!-- 密码登录表单 -->
+            <div v-if="activeTab === 'password'">
+                <div class="loginInput " >
+                        <span class="loginInputIcon ">
+                            <span class=" glyphicon glyphicon-user"></span>
+                        </span>
+                    <input v-model="user.name" placeholder="手机/会员名/邮箱" type="text" @keyup.enter="login">
+                </div>
+
+                <div class="loginInput " >
+                        <span class="loginInputIcon ">
+                            <span class=" glyphicon glyphicon-lock"></span>
+                        </span>
+                    <input v-model="user.password" type="password" placeholder="密码" @keyup.enter="login">
+                </div>
+                <div>
+                    <a class="notImplementLink" href="#nowhere">忘记登录密码</a>
+                    <a href="register" class="pull-right">免费注册</a>
+                </div>
+                <div style="margin-top:20px">
+                    <button class="btn btn-block redButton" type="button"   @click="login">登录</button>
+                </div>
             </div>
-            <div>
-                <a class="notImplementLink" href="#nowhere">忘记登录密码</a>
-                <a href="register" class="pull-right">免费注册</a>
-            </div>
-            <div style="margin-top:20px">
-                <button class="btn btn-block redButton" type="button"   @click="login">登录</button>
+
+            <!-- 短信登录表单 -->
+            <div v-if="activeTab === 'sms'">
+                <div class="loginInput " >
+                        <span class="loginInputIcon ">
+                            <span class=" glyphicon glyphicon-phone"></span>
+                        </span>
+                    <input v-model="user.phone" placeholder="请输入手机号" type="tel" @keyup.enter="smsLogin">
+                </div>
+
+                <div class="loginInput " style="position: relative">
+                        <span class="loginInputIcon ">
+                            <span class=" glyphicon glyphicon-lock"></span>
+                        </span>
+                    <input v-model="user.password" placeholder="请输入验证码" type="text" @keyup.enter="smsLogin">
+                    <button class="getCodeButton" type="button" @click="getVerificationCode" :disabled="countdown > 0">
+                        {{ countdown > 0 ? countdown + '秒后重试' : '获取验证码' }}
+                    </button>
+                </div>
+                <div style="margin-top:20px">
+                    <button class="btn btn-block redButton" type="button"   @click="smsLogin">登录</button>
+                </div>
             </div>
         </div>
     </div>

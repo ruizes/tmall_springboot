@@ -94,7 +94,7 @@ public class ProductService {
         //从fill方法里直接调用 listByCategory 方法， aop 是拦截不到的，也就不会走缓存了。
         //所以要通过这种 绕一绕 的方式故意诱发 aop, 这样才会想我们期望的那样走redis缓存。
         ProductService productService = SpringContextUtil.getBean(ProductService.class);
-        List<Product> products = listByCategory(category);
+        List<Product> products = productService.listByCategory(category);
         productImageService.setFirstProdutImages(products);
         category.setProducts(products);
     }
@@ -164,6 +164,28 @@ public class ProductService {
         //List<Product> products =productDAO.findByNameLike("%"+keyword+"%",pageable);
         //return products;
         /* ------------------       普通模糊搜索          ------------------      */
+    }
+
+    // 获取热门商品（根据销量和评价数量综合排序）
+    public List<Product> getHotProducts(int page, int size) {
+        Sort sort = new Sort(Sort.Direction.DESC, "saleCount", "reviewCount");
+        Pageable pageable = new PageRequest(page, size, sort);
+        Page<Product> pageFromJPA = productDAO.findAll(pageable);
+        List<Product> products = pageFromJPA.getContent();
+        productImageService.setFirstProdutImages(products);
+        setSaleAndReviewNumber(products);
+        return products;
+    }
+
+    // 获取销量高的商品
+    public List<Product> getTopSellingProducts(int page, int size) {
+        Sort sort = new Sort(Sort.Direction.DESC, "saleCount");
+        Pageable pageable = new PageRequest(page, size, sort);
+        Page<Product> pageFromJPA = productDAO.findAll(pageable);
+        List<Product> products = pageFromJPA.getContent();
+        productImageService.setFirstProdutImages(products);
+        setSaleAndReviewNumber(products);
+        return products;
     }
 
     /* ------------------       前端          ------------------      */
