@@ -15,6 +15,8 @@ public interface ProductDAO extends JpaRepository<Product,Integer> {
     List<Product> findByCategoryOrderById(Category category);
     //使用关键字搜索返回一个带分页的产品列表，用于搜索结果页
     List<Product> findByNameLike(String keyword, Pageable pageable);
+    //查询推荐的产品
+    List<Product> findTop10ByOrderBySaleCountDesc();
 
 
 }

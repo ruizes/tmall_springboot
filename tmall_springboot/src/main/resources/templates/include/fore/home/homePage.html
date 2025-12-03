@@ -78,7 +78,8 @@
         $(function () {
             var data4Vue = {
                 uri:'forehome',
-                categories: []
+                categories: [],
+                recommendProducts: []
             }
             var vue = new Vue({
                 //作用在home页上
@@ -89,6 +90,8 @@
                     linkDefaultActions();
                     //获取基本信息
                     this.load();
+                    //获取推荐产品
+                    this.loadRecommendProducts();
                 },
                 methods:{
                     load:function () {
@@ -99,6 +102,12 @@
                             vue.$nextTick(function () {
                                 homePageRegisterListeners();
                             })
+                        })
+                    },
+                    loadRecommendProducts:function () {
+                        var url = 'forerecommend';
+                        axios.get(url).then(function (response) {
+                            vue.recommendProducts = response.data.data;
                         })
                     }
                 },
@@ -119,5 +128,17 @@
     <div class="homepageDiv">
         <div th:replace="include/fore/home/categoryAndcarousel/categoryAndcarousel::html" ></div>
         <div th:replace="include/fore/home/homepageCategoryProducts/homepageCategoryProducts::html" ></div>
+        <div class="recommendProductsDiv">
+            <h2>推荐产品</h2>
+            <div class="recommendProductsList">
+                <div v-for="product in recommendProducts" class="recommendProductItem">
+                    <a :href="'product?id=' + product.id">
+                        <img :src="product.firstProductImage.src" alt=""/>
+                        <p>{{ product.name }}</p>
+                        <p class="price">¥{{ product.promotePrice }}</p>
+                    </a>
+                </div>
+            </div>
+        </div>
     </div>
 </div>

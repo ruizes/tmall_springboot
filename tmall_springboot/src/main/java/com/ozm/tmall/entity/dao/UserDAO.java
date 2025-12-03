@@ -8,4 +8,6 @@ public interface UserDAO extends JpaRepository<User,Integer> {
     User findByName(String name);
     //登录时通过账号和密码获取用户
     User getByNameAndPassword(String name, String password);
+    //通过手机号获取用户
+    User findByPhone(String phone);
 }

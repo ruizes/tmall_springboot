@@ -40,6 +40,12 @@ public class UserService {
         return userDAO.findByName(name);
     }
 
+    //通过手机号获取用户
+    @Cacheable(key="'users-one-phone-'+ #p0")
+    public User getByPhone(String phone) {
+        return userDAO.findByPhone(phone);
+    }
+
     //添加用户
     @CacheEvict(allEntries=true)
     public void add(User user){
