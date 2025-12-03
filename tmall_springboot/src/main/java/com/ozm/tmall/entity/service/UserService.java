@@ -39,6 +39,10 @@ public class UserService {
     public User getByName(String name) {
         return userDAO.findByName(name);
     }
+    @Cacheable(key="'users-one-phone-'+ #p0")
+    public User getByPhone(String phone) {
+        return userDAO.findByPhone(phone);
+    }
 
     //添加用户
     @CacheEvict(allEntries=true)

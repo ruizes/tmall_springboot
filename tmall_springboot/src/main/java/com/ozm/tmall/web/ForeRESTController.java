@@ -4,6 +4,8 @@ import com.ozm.tmall.comparator.*;
 import com.ozm.tmall.entity.pojo.*;
 import com.ozm.tmall.entity.service.*;
 import com.ozm.tmall.util.Result;
+import com.ozm.tmall.util.SmsService;
+import com.ozm.tmall.util.RecommendationService;
 import org.apache.commons.lang.math.RandomUtils;
 import org.apache.shiro.SecurityUtils;
 import org.apache.shiro.authc.AuthenticationException;
@@ -38,6 +40,10 @@ public class ForeRESTController {
     OrderItemService orderItemService;
     @Autowired
     OrderService orderService;
+    @Autowired
+    SmsService smsService;
+    @Autowired
+    RecommendationService recommendationService;
 
 
     //首页映射
@@ -163,6 +169,77 @@ public class ForeRESTController {
 //            return Result.success();
 //        return Result.fail("未登录");
 
+    }
+
+    //获取短信验证码
+    @PostMapping("/foregetVerificationCode")
+    public Object getVerificationCode(@RequestBody User userParam) {
+        String phone = userParam.getPhone();
+        if (phone == null || phone.isEmpty()) {
+            return Result.fail("请输入手机号");
+        }
+
+        // 检查手机号格式（简单验证）
+        if (!phone.matches("^1[3-9]\\d{9}$")) {
+            return Result.fail("请输入正确的手机号");
+        }
+
+        // 检查用户是否存在
+        User user = userService.getByPhone(phone);
+        if (user == null) {
+            return Result.fail("该手机号未注册");
+        }
+
+        // 发送验证码
+        return smsService.sendVerificationCode(phone);
+    }
+
+    //短信登录
+    @PostMapping("/foresmslogin")
+    public Object smsLogin(@RequestBody User userParam, HttpSession session) {
+        String phone = userParam.getPhone();
+        String code = userParam.getPassword(); // 这里用password字段临时存储验证码
+
+        if (phone == null || phone.isEmpty()) {
+            return Result.fail("请输入手机号");
+        }
+
+        if (code == null || code.isEmpty()) {
+            return Result.fail("请输入验证码");
+        }
+
+        // 验证验证码
+        Result verifyResult = smsService.verifyVerificationCode(phone, code);
+        if (verifyResult.getCode() != 0) {
+            return verifyResult;
+        }
+
+        // 根据手机号查找用户
+        User user = userService.getByPhone(phone);
+        if (user == null) {
+            return Result.fail("该手机号未注册");
+        }
+
+        // 使用Shiro进行认证
+        Subject subject = SecurityUtils.getSubject();
+        UsernamePasswordToken token = new UsernamePasswordToken(user.getName(), user.getPassword());
+        try {
+            subject.login(token);
+            session.setAttribute("user", user);
+            return Result.success();
+        } catch (AuthenticationException e) {
+            String message = "登录失败，请重试";
+            return Result.fail(message);
+        }
+    }
+
+    // 获取推荐商品
+    @GetMapping("/forerecommendations")
+    public Object getRecommendations(HttpSession session, @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "12") int size) {
+        User user = (User) session.getAttribute("user");
+        int userId = (user != null) ? user.getId() : 0;
+        List<Product> recommendations = recommendationService.getRecommendations(userId, page, size);
+        return Result.success(recommendations);
     }
 
 

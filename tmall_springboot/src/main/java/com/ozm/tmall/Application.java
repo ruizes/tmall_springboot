@@ -21,8 +21,9 @@ public class Application {
     //静态代码块 随着类的加载而执行，而且只执行一次
     static {
         PortUtil.checkPort(6379,"Redis 服务端",true);
-        PortUtil.checkPort(9300,"ElasticSearch 服务端",true);
-        PortUtil.checkPort(5601,"Kibana 工具", true);
+        // 暂时注释掉对Elasticsearch和Kibana的端口检查
+        // PortUtil.checkPort(9300,"ElasticSearch 服务端",true);
+        // PortUtil.checkPort(5601,"Kibana 工具", true);
     }
 
     public static void main(String[] args) {
